@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ChatGPT Bulk Delete — Sidebar History &amp; Project Cleaner</title>
+  <meta name="description" content="Bulk delete ChatGPT chats, conversation history, and projects directly in the sidebar with multi-select checkboxes, Shift-range select, and 1-click trash.">
+  <link rel="canonical" href="https://evilirving.github.io/chatgpt-bulk-delete/">
+  <meta property="og:title" content="ChatGPT Bulk Delete — Sidebar History &amp; Project Cleaner">
+  <meta property="og:description" content="Inline checkboxes, Shift-range selection, two-step batch confirmation, and 1-click row trash for ChatGPT chats and projects.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://evilirving.github.io/chatgpt-bulk-delete/">
+  <meta property="og:image" content="https://evilirving.github.io/chatgpt-bulk-delete/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="site.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "ChatGPT Bulk Delete",
+    "applicationCategory": "BrowserApplication",
+    "operatingSystem": "Chrome, Edge, Brave, Arc",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "url": "https://evilirving.github.io/chatgpt-bulk-delete/",
+    "downloadUrl": "https://github.com/EvilIrving/chatgpt-bulk-delete/releases"
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>ChatGPT Bulk Delete</h1>
+    <p class="lead">Clean dozens of throwaway ChatGPT chats and projects directly in the sidebar—with inline checkboxes, Shift-click range selection, two-step batch confirmation, and one-click row trash.</p>
+    <div class="actions">
+      <a class="button" href="install.html">Install Extension</a>
+      <a class="button secondary" href="privacy.html">Privacy Policy</a>
+      <a class="button secondary" href="https://github.com/EvilIrving/chatgpt-bulk-delete">GitHub Source</a>
+    </div>
+  </header>
+  <main>
+    <h2>Why it exists</h2>
+    <div class="card">
+      ChatGPT hides Delete inside the <code>•••</code> dropdown and a confirmation dialog, forcing you to delete conversations one by one. ChatGPT Bulk Delete places native controls right where your history already lives—no separate popup window and no extra browser permissions.
+    </div>
+    <h2>Key capabilities</h2>
+    <ul>
+      <li><strong>Bulk multi-select in the sidebar:</strong> Toggle selection mode beside the chat list header, check individual conversations, Shift-click to select or clear ranges, or press <code>Ctrl/⌘ + A</code> to toggle all visible chats.</li>
+      <li><strong>Live counter &amp; two-click safety guard:</strong> Batch deletion shows the exact count selected and asks for a second confirmation click (or <code>Enter</code>) when deleting multiple chats, disarming automatically on <code>Esc</code>.</li>
+      <li><strong>One-click row trash for chats &amp; projects:</strong> Hover any conversation or project row to delete it directly next to <code>•••</code>, with automatic title spacing so project names never collide with action icons.</li>
+      <li><strong>Optimistic removal with rollback:</strong> Selected rows leave the sidebar immediately while concurrent requests run in the background; if a request fails, that row is restored cleanly.</li>
+    </ul>
+    <h2>Zero extra permissions</h2>
+    <p>Runs exclusively on <code>chatgpt.com</code> and <code>chat.openai.com</code>. No storage, identity, tabs, or third-party host permissions. All actions execute directly within your active ChatGPT session with zero analytics or external servers.</p>
+  </main>
+  <footer>
+    <a href="install.html">Install</a> · <a href="privacy.html">Privacy</a> · <a href="support.html">Support</a> · <a href="https://github.com/EvilIrving/chatgpt-bulk-delete">GitHub</a>
+  </footer>
+</body>
+</html>

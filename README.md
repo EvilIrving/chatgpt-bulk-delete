@@ -1,10 +1,10 @@
 # ChatGPT Bulk Delete
 
-[English](README.md) · [中文](README.zh-CN.md)
+[English](README.md) · [中文](README.zh-CN.md) · [Website](https://evilirving.github.io/chatgpt-bulk-delete/) · [Privacy](https://evilirving.github.io/chatgpt-bulk-delete/privacy.html)
 
-Chrome extension to bulk delete ChatGPT chats, conversation history, and projects from the sidebar on chatgpt.com.
+Chrome extension to bulk delete ChatGPT chats, conversation history, and projects directly in the sidebar on `chatgpt.com`.
 
-ChatGPT keeps Delete inside **•••**. This extension puts a trash icon on the row, next to edit and more, and adds checkboxes when you want to clear many chats at once.
+ChatGPT hides Delete inside **•••** and a confirmation modal. This extension places a trash button on every chat and project row, plus inline checkboxes, Shift-range selection, and a two-step batch confirmation chip when clearing many threads at once.
 
 <p align="center">
   <img src="docs/sidebar.png" width="360" alt="ChatGPT sidebar with bulk-select checkboxes and a delete icon on each chat">
@@ -12,34 +12,20 @@ ChatGPT keeps Delete inside **•••**. This extension puts a trash icon on t
 
 ## Use
 
-- **One chat or one project:** hover the row, click the trash next to edit / •••
-- **Many chats:** click the select icon beside Edit, check the ones you want (Shift-click a range), click trash
+- **One chat or one project:** hover the row and click the trash icon next to **•••**.
+- **Many chats:** click the multi-select icon beside the chat list header, check items (hold `Shift` to select a range, or press `Ctrl/⌘ + A` for all visible chats), then click the delete button (`Delete N?` confirms batch deletion; `Esc` disarms or exits).
 
-Nothing else is added to the page. No popup, no floating bar.
+Nothing else is added to the page—no popup window and no floating bar.
 
 ## Install
 
-Not on the Chrome Web Store. Load it unpacked:
-
-1. Download the [latest ZIP](https://github.com/EvilIrving/chatgpt-bulk-delete/releases/latest) and unzip it, or clone this repo
-2. Open `chrome://extensions`
-3. Enable **Developer mode**
-4. **Load unpacked** → the folder that contains `manifest.json`
-5. Open [chatgpt.com](https://chatgpt.com) and refresh
-
-Chrome, Edge, Arc, Brave.
+- **Release ZIP:** download the latest package from [GitHub Releases](https://github.com/EvilIrving/chatgpt-bulk-delete/releases), unzip it, open `chrome://extensions`, enable **Developer mode**, and click **Load unpacked**.
+- Works in Chrome, Edge, Brave, and Arc.
 
 ## Privacy
 
-Runs only on `chatgpt.com` and `chat.openai.com`. No `storage`, `identity`, or extra host permissions. Deletes use your existing ChatGPT session. Nothing is sent to the author. [`content.js`](content.js) is the whole feature.
+Runs exclusively on `chatgpt.com` and `chat.openai.com`. Zero `storage`, `identity`, `tabs`, or extra host permissions. Deletions execute directly through your signed-in ChatGPT session; zero data is collected or sent anywhere else. Full policy: [Privacy Policy](https://evilirving.github.io/chatgpt-bulk-delete/privacy.html).
 
-## Notes
+## Support & License
 
-- Unofficial. Not affiliated with OpenAI.
-- ChatGPT sidebar markup changes. When the buttons vanish, the selectors in `content.js` need a patch.
-- Chat delete calls ChatGPT's own API. Project delete tries that API, then the native menu if OpenAI moved the endpoint.
-- Deleted items follow OpenAI's retention rules, same as deleting them by hand.
-
-MIT. Icons: [Remix Icon](https://remixicon.com).
-
-If this cuts the cleanup grind, a star makes the repo easier to find.
+Independent open-source project, not affiliated with or endorsed by OpenAI. Report issues on [GitHub Issues](https://github.com/EvilIrving/chatgpt-bulk-delete/issues). MIT License. Icons from [Remix Icon](https://remixicon.com).

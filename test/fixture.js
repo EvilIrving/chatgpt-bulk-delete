@@ -238,6 +238,7 @@ if (MODE === "optimistic" || MODE === "optimisticfail") {
   const shots = [];
   setTimeout(() => document.querySelector(".cgbd-enter")?.click(), 300);
   setTimeout(() => document.querySelector(".cgbd-all")?.click(), 600);
+  setTimeout(() => document.querySelector(".cgbd-del")?.click(), 800);
   setTimeout(() => document.querySelector(".cgbd-del")?.click(), 900);
   setTimeout(() => shots.push(sample("justAfterClick")), 1000);
   setTimeout(
@@ -247,6 +248,35 @@ if (MODE === "optimistic" || MODE === "optimisticfail") {
     },
     MODE === "optimistic" ? 4000 : 3000
   );
+}
+
+/* --- armguard: shift-range, live count badge, two-step arm & Esc disarm --- */
+let armGuard = null;
+if (MODE === "armguard") {
+  const rows = () => [...document.querySelectorAll("#chats a.__menu-item")];
+  setTimeout(() => document.querySelector(".cgbd-enter")?.click(), 250);
+  setTimeout(() => {
+    const r = rows();
+    r[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    r[3]?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: true }));
+  }, 500);
+  setTimeout(() => {
+    const countBeforeArm = document.querySelector(".cgbd-count")?.textContent || "";
+    document.querySelector(".cgbd-del")?.click();
+    const armedAfterFirstClick = Boolean(document.querySelector(".cgbd-del")?.classList.contains("is-armed"));
+    const requestsWhileArmed = apiLog.length;
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const armedAfterEsc = Boolean(document.querySelector(".cgbd-del")?.classList.contains("is-armed"));
+    const stillSelectingAfterEsc = Boolean(document.querySelector(".cgbd-tools")?.classList.contains("is-on"));
+    document.querySelector(".cgbd-x")?.click();
+    armGuard = {
+      countBeforeArm,
+      armedAfterFirstClick,
+      requestsWhileArmed,
+      armedAfterEsc,
+      stillSelectingAfterEsc,
+    };
+  }, 900);
 }
 
 /* --- report ------------------------------------------------------------- */
@@ -312,6 +342,7 @@ setTimeout(() => {
     collapse,
     churn,
     optimistic,
+    armGuard,
     hover: MODE === "projhover" ? hoverGeometry() : null,
   };
   const pre = document.createElement("pre");

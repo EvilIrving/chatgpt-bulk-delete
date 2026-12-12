@@ -5,7 +5,7 @@
 .cgbd-tools--overlay {
   display: inline-flex;
   align-items: center;
-  gap: 0;
+  gap: 2px;
   position: absolute;
   top: 4px;
   right: 8px;
@@ -26,31 +26,42 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  gap: 4px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-secondary, var(--token-text-secondary, currentColor));
   cursor: pointer;
-  line-height: 0;
+  line-height: 1;
+  font: 600 11px/1 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+  transition: color 120ms ease, background-color 120ms ease, opacity 120ms ease;
 }
 
 .cgbd-btn svg {
   width: 16px;
   height: 16px;
   display: block;
+  flex: none;
 }
 
-.cgbd-btn:hover,
-.cgbd-btn:focus-visible {
-  background: transparent;
+.cgbd-btn:hover {
+  background: rgba(127, 127, 127, 0.12);
   color: var(--text-primary, var(--token-text-primary, currentColor));
 }
 
 .cgbd-btn:focus {
   outline: none;
+}
+
+.cgbd-btn:focus-visible,
+.cgbd-check:focus-visible {
+  outline: 1.5px solid var(--text-primary, var(--token-text-primary, currentColor));
+  outline-offset: 1px;
+  border-radius: 5px;
 }
 
 .cgbd-btn:disabled,
@@ -59,11 +70,47 @@
   pointer-events: none;
 }
 
+.cgbd-del.has-count {
+  width: auto !important;
+  min-width: 24px;
+  padding: 0 6px;
+}
+
+.cgbd-count {
+  display: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.cgbd-del.has-count .cgbd-count {
+  display: inline;
+}
+
 .cgbd-del:not(:disabled):hover,
 .cgbd-del:not(:disabled):focus-visible,
 .cgbd-row-del:hover,
 .cgbd-row-del:focus-visible {
   color: var(--text-error, #ef4146);
+  background: rgba(239, 65, 70, 0.12);
+}
+
+.cgbd-del.is-armed:not(:disabled) {
+  width: auto !important;
+  padding: 0 7px;
+  background: var(--text-error, #ef4146);
+  color: #ffffff;
+}
+
+.cgbd-del.is-armed:not(:disabled):hover,
+.cgbd-del.is-armed:not(:disabled):focus-visible {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.cgbd-del.is-armed .cgbd-count {
+  display: inline;
 }
 
 .cgbd-row-del.is-busy {
@@ -79,6 +126,10 @@
   z-index: 6;
 }
 
+[data-cgbd-selected="true"] {
+  background-color: rgba(239, 65, 70, 0.08);
+}
+
 .cgbd-check {
   appearance: none;
   position: absolute;
@@ -91,7 +142,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: 4px;
   background: transparent;
   color: var(--text-secondary, var(--token-text-secondary, currentColor));
   cursor: pointer;
@@ -99,6 +150,7 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
+  transition: color 120ms ease;
 }
 
 .cgbd-check svg {
@@ -128,10 +180,9 @@
   display: block;
 }
 
-/* ChatGPT reserves exactly 4rem on a project row for the two actions it renders
-   itself (can-hover:group-hover/project-unfurl-row:pe-16). Our third button would
-   otherwise sit on top of the project name, so reserve its real width too:
-   content.js measures the action group and sets --cgbd-row-reserve on the row. */
+/* ChatGPT reserves 4rem on a project row for its two native actions
+   (can-hover:group-hover/project-unfurl-row:pe-16). Reserve the measured
+   three-button width so our delete button never overlaps the project title. */
 [class*="project-unfurl-row"]:has(.cgbd-row-del):hover > [role="button"] {
   padding-right: var(--cgbd-row-reserve, 4rem);
 }
@@ -139,5 +190,12 @@
 @media (hover: none) {
   [class*="project-unfurl-row"]:has(.cgbd-row-del) > [role="button"] {
     padding-right: var(--cgbd-row-reserve, 4rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cgbd-btn,
+  .cgbd-check {
+    transition: none;
   }
 }

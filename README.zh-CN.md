@@ -1,10 +1,10 @@
 # ChatGPT 批量删除
 
-[English](README.md) · [中文](README.zh-CN.md)
+[English](README.md) · [中文](README.zh-CN.md) · [官网](https://evilirving.github.io/chatgpt-bulk-delete/) · [隐私说明](https://evilirving.github.io/chatgpt-bulk-delete/privacy.html)
 
-Chrome 扩展：在 chatgpt.com 侧边栏批量删除对话、聊天记录和项目。
+在 `chatgpt.com` 侧边栏直接批量删除对话、聊天记录和项目的浏览器扩展。
 
-ChatGPT 把删除藏在 **•••** 里，只能一条一条点。这个扩展把垃圾桶直接放在编辑 / 更多旁边，对话和项目都是。清很多对话时，点编辑旁的多选，勾上，再点删除。
+ChatGPT 把删除藏在每行的 **•••** 菜单和确认弹窗里，只能逐条清理。这个扩展在每条对话和项目旁直接放上删除按钮；清理大量对话时，点列表标题旁的多选图标即可勾选、Shift 连选并批量删除。
 
 <p align="center">
   <img src="docs/sidebar.png" width="360" alt="ChatGPT 侧边栏：勾选对话，每条旁边有删除">
@@ -12,34 +12,20 @@ ChatGPT 把删除藏在 **•••** 里，只能一条一条点。这个扩展
 
 ## 用法
 
-- **删一条对话或一个项目：** 悬停那一行，点编辑 / ••• 旁边的垃圾桶
-- **删很多对话：** 点「编辑」旁的多选图标，勾选（Shift 连选），点垃圾桶
+- **删单条对话或项目：** 悬停对应行，点击 **•••** 旁边的垃圾桶图标。
+- **批量删对话：** 点击对话列表标题旁的多选图标，勾选对话（支持 `Shift` 连选与 `Ctrl/⌘ + A` 全选可见对话），点击带数量角标的删除按钮，二次点击（或按 `Enter`）确认批量删除，按 `Esc` 取消确认或退出多选。
 
-页面上不加说明、不加浮层、不加弹窗。
+页面不加弹窗，也不加悬浮条。
 
 ## 安装
 
-还没上架 Chrome 商店。用「加载已解压的扩展程序」：
-
-1. 下载 [最新 ZIP](https://github.com/EvilIrving/chatgpt-bulk-delete/releases/latest) 并解压，或 clone 本仓库
-2. 打开 `chrome://extensions`
-3. 打开「开发者模式」
-4. 「加载已解压的扩展程序」→ 选中里面有 `manifest.json` 的目录
-5. 打开 [chatgpt.com](https://chatgpt.com) 并刷新
-
-Chrome、Edge、Arc、Brave 都可以。
+- 在 [GitHub Releases](https://github.com/EvilIrving/chatgpt-bulk-delete/releases) 下载最新压缩包并解压，打开 `chrome://extensions` 开启「开发者模式」，点击「加载已解压的扩展程序」选择解压目录。
+- 支持 Chrome、Edge、Brave、Arc。
 
 ## 隐私
 
-只在 `chatgpt.com` 和 `chat.openai.com` 运行。没有 `storage`、`identity` 或额外网站权限。删除走你已登录的 ChatGPT 会话，不经过作者。功能都在 [`content.js`](content.js)。
+仅在 `chatgpt.com` 与 `chat.openai.com` 运行，不申请 `storage`、`identity`、`tabs` 或任何额外站点权限。删除操作直接复用当前已登录的 ChatGPT 会话，不收集或外传任何数据。详见 [隐私说明](https://evilirving.github.io/chatgpt-bulk-delete/privacy.html)。
 
-## 说明
+## 支持与许可
 
-- 非正式产品，与 OpenAI 无关
-- ChatGPT 侧边栏结构会变。按钮消失时，需要改 `content.js` 里的选择器
-- 对话删除走 ChatGPT 自己的接口。项目删除先走接口，接口变了会退回官网菜单
-- 删除后的保留规则和在官网里手动删除一样
-
-MIT。图标来自 [Remix Icon](https://remixicon.com)。
-
-如果能少点一点，给仓库点个 star，别人也更容易搜到。
+独立开源项目，与 OpenAI 无隶属关系。问题反馈请提交至 [GitHub Issues](https://github.com/EvilIrving/chatgpt-bulk-delete/issues)。MIT 许可，图标来自 [Remix Icon](https://remixicon.com)。

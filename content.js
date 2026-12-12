@@ -7,6 +7,15 @@
   const PROJECT_RE = /\/g\/(g-p-[a-zA-Z0-9-]+)|\/projects?\/([a-zA-Z0-9_-]+)|(g-p-[a-zA-Z0-9-]+)/;
   const PROJECT_SECTION_RE = /^(项目|專案|プロジェクト|프로젝트|Projects)$/i;
   const SKIP_PROJECT_ROW_RE = /查看更多|see more|show more|新项目|new project|view all|更多项目/i;
+  const ARM_TIMEOUT_MS = 3500;
+  const ARM_THRESHOLD = 2;
+
+  const PHASE = Object.freeze({
+    IDLE: "idle",
+    SELECTING: "selecting",
+    ARMED: "armed",
+    DELETING: "deleting",
+  });
 
   const ICON = {
     list: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.99979 7V3C6.99979 2.44772 7.4475 2 7.99979 2H20.9998C21.5521 2 21.9998 2.44772 21.9998 3V16C21.9998 16.5523 21.5521 17 20.9998 17H17V20.9925C17 21.5489 16.551 22 15.9925 22H3.00728C2.45086 22 2 21.5511 2 20.9925L2.00276 8.00748C2.00288 7.45107 2.4518 7 3.01025 7H6.99979ZM8.99979 7H15.9927C16.549 7 17 7.44892 17 8.00748V15H19.9998V4H8.99979V7ZM15 9H4.00255L4.00021 20H15V9ZM8.50242 18L4.96689 14.4645L6.3811 13.0503L8.50242 15.1716L12.7451 10.9289L14.1593 12.3431L8.50242 18Z"/></svg>',
@@ -17,6 +26,128 @@
     boxMix: '<svg class="cgbd-i-mix" viewBox="0 0 24 24" fill="currentColor"><path d="M4 3H20C20.5523 3 21 3.44772 21 4V20C21 20.5523 20.5523 21 20 21H4C3.44772 21 3 20.5523 3 20V4C3 3.44772 3.44772 3 4 3ZM7 11V13H17V11H7Z"/></svg>',
   };
   const TOGGLE = ICON.boxOff + ICON.boxOn + ICON.boxMix;
+
+  /* --- Domain state machine ------------------------------------------------ */
+
+  const model = {
+    phase: PHASE.IDLE,
+    selected: new Set(),
+    pending: new Set(),
+    deleted: new Set(),
+    lastId: null,
+    armTimer: 0,
+    token: null,
+    tokenAt: 0,
+  };
+
+  function isSelecting() {
+    return model.phase === PHASE.SELECTING || model.phase === PHASE.ARMED;
+  }
+
+  function isArmed() {
+    return model.phase === PHASE.ARMED;
+  }
+
+  function isDeleting() {
+    return model.phase === PHASE.DELETING;
+  }
+
+  function clearArmTimer() {
+    if (model.armTimer) {
+      clearTimeout(model.armTimer);
+      model.armTimer = 0;
+    }
+  }
+
+  function disarm() {
+    clearArmTimer();
+    if (model.phase === PHASE.ARMED) model.phase = PHASE.SELECTING;
+  }
+
+  function arm() {
+    clearArmTimer();
+    model.phase = PHASE.ARMED;
+    model.armTimer = setTimeout(() => {
+      model.armTimer = 0;
+      if (model.phase === PHASE.ARMED) {
+        model.phase = PHASE.SELECTING;
+        paint();
+      }
+    }, ARM_TIMEOUT_MS);
+  }
+
+  function gone(id) {
+    return model.deleted.has(id) || model.pending.has(id);
+  }
+
+  /* --- Pure boundary parsers ----------------------------------------------- */
+
+  function zh() {
+    return (document.documentElement.lang || "").toLowerCase().startsWith("zh");
+  }
+
+  function sleep(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  function idFromHref(href) {
+    const m = String(href || "").match(ID_RE);
+    return m ? m[1] : null;
+  }
+
+  function projectIdFromHref(href) {
+    const m = String(href || "").match(PROJECT_RE);
+    return m ? m[1] || m[2] || m[3] : null;
+  }
+
+  function currentId() {
+    return idFromHref(location.pathname);
+  }
+
+  function textOf(el) {
+    return (el?.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  function editableTarget(target) {
+    if (!(target instanceof Element)) return false;
+    return Boolean(
+      target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+    );
+  }
+
+  function decodeAccountId(token) {
+    try {
+      const parts = String(token || "").split(".");
+      if (parts.length < 2) return "";
+      let b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
+      const payload = JSON.parse(atob(b64));
+      return (
+        payload["https://api.openai.com/auth"]?.chatgpt_account_id ||
+        payload.chatgpt_account_id ||
+        ""
+      );
+    } catch {
+      return "";
+    }
+  }
+
+  /* --- Toolbar construction & copy ----------------------------------------- */
+
+  const tools = document.createElement("div");
+  tools.className = "cgbd-tools";
+  tools.innerHTML =
+    `<button type="button" class="cgbd-btn cgbd-enter" aria-label="Select chats">${ICON.list}</button>` +
+    `<button type="button" class="cgbd-btn cgbd-toggle cgbd-on cgbd-all" role="checkbox" aria-checked="false" aria-label="Select all">${TOGGLE}</button>` +
+    `<button type="button" class="cgbd-btn cgbd-on cgbd-del" aria-label="Delete selected chats" disabled><span class="cgbd-del-icon">${ICON.trash}</span><span class="cgbd-count" aria-live="polite"></span></button>` +
+    `<button type="button" class="cgbd-btn cgbd-on cgbd-x" aria-label="Cancel selection">${ICON.x}</button>`;
+
+  const enterBtn = tools.querySelector(".cgbd-enter");
+  const allBtn = tools.querySelector(".cgbd-all");
+  const delBtn = tools.querySelector(".cgbd-del");
+  const delIconWrap = tools.querySelector(".cgbd-del-icon");
+  const countEl = tools.querySelector(".cgbd-count");
+  const closeBtn = tools.querySelector(".cgbd-x");
 
   function svgMarkup(svg) {
     const clone = svg.cloneNode(true);
@@ -41,9 +172,6 @@
     return null;
   }
 
-  // Adopt ChatGPT's own delete glyph once, the first time a delete menu item is
-  // reachable, and keep it. Re-deriving it on every pass made the row icons flip
-  // between the native glyph and the bundled one.
   let trashLocked = false;
   function applyTrashIcon() {
     if (trashLocked) return;
@@ -51,36 +179,46 @@
     if (!markup) return;
     trashLocked = true;
     ICON.trash = markup;
-    delBtn.innerHTML = markup;
+    if (delIconWrap) delIconWrap.innerHTML = markup;
     for (const btn of document.querySelectorAll(".cgbd-row-del")) {
       btn.innerHTML = markup;
     }
   }
 
-  const state = {
-    selecting: false,
-    deleting: false,
-    selected: new Set(),
-    pending: new Set(),
-    deleted: new Set(),
-    lastId: null,
-    token: null,
-    tokenAt: 0,
-  };
-
-  // Deletes are optimistic: `pending` is in flight, `deleted` came back ok. A
-  // row leaves the sidebar as soon as the user commits, not after the last
-  // round trip of the batch.
-  function gone(id) {
-    return state.deleted.has(id) || state.pending.has(id);
+  function setTip(el, label) {
+    el.setAttribute("aria-label", label);
+    el.setAttribute("title", label);
   }
+
+  function labelize(selectedCount = 0) {
+    const z = zh();
+    setTip(enterBtn, z ? "批量选择对话" : "Select chats");
+    setTip(allBtn, z ? "全选可见对话 (Ctrl/⌘+A)" : "Select all visible chats (Ctrl/⌘+A)");
+    setTip(closeBtn, z ? "取消选择 (Esc)" : "Cancel selection (Esc)");
+
+    if (isArmed() && selectedCount > 0) {
+      setTip(
+        delBtn,
+        z
+          ? `确认删除 ${selectedCount} 条对话（再点一次或按 Enter）`
+          : `Confirm deleting ${selectedCount} chats (click again or press Enter)`
+      );
+    } else if (selectedCount > 0) {
+      setTip(
+        delBtn,
+        z ? `删除已选的 ${selectedCount} 条对话` : `Delete ${selectedCount} selected chat${selectedCount === 1 ? "" : "s"}`
+      );
+    } else {
+      setTip(delBtn, z ? "删除所选对话" : "Delete selected chats");
+    }
+  }
+
+  /* --- DOM boundary queries ------------------------------------------------ */
 
   function rowsFor(id) {
     return document.querySelectorAll(`[data-cgbd-id="${CSS.escape(id)}"]`);
   }
 
-  // The inline display ChatGPT had is remembered on the node, so a failed
-  // delete can put the row back exactly as it was.
   function hideRow(id) {
     for (const el of rowsFor(id)) {
       if (el.classList.contains("cgbd-row-del")) continue;
@@ -95,49 +233,6 @@
       el.style.display = el.dataset.cgbdDisplay;
       delete el.dataset.cgbdDisplay;
     }
-  }
-
-  const tools = document.createElement("div");
-  tools.className = "cgbd-tools";
-  tools.innerHTML =
-    `<button type="button" class="cgbd-btn cgbd-enter" aria-label="Select chats">${ICON.list}</button>` +
-    `<button type="button" class="cgbd-btn cgbd-toggle cgbd-on cgbd-all" role="checkbox" aria-checked="false" aria-label="Select all">${TOGGLE}</button>` +
-    `<button type="button" class="cgbd-btn cgbd-on cgbd-del" aria-label="Delete selected chats" disabled>${ICON.trash}</button>` +
-    `<button type="button" class="cgbd-btn cgbd-on cgbd-x" aria-label="Cancel selection">${ICON.x}</button>`;
-
-  const enterBtn = tools.querySelector(".cgbd-enter");
-  const allBtn = tools.querySelector(".cgbd-all");
-  const delBtn = tools.querySelector(".cgbd-del");
-  const closeBtn = tools.querySelector(".cgbd-x");
-
-  function zh() {
-    return (document.documentElement.lang || "").toLowerCase().startsWith("zh");
-  }
-
-  function labelize() {
-    const z = zh();
-    enterBtn.setAttribute("aria-label", z ? "批量选择对话" : "Select chats");
-    allBtn.setAttribute("aria-label", z ? "全选对话" : "Select all");
-    delBtn.setAttribute("aria-label", z ? "删除所选对话" : "Delete selected chats");
-    closeBtn.setAttribute("aria-label", z ? "取消选择" : "Cancel selection");
-  }
-
-  function sleep(ms) {
-    return new Promise((r) => setTimeout(r, ms));
-  }
-
-  function idFromHref(href) {
-    const m = String(href || "").match(ID_RE);
-    return m ? m[1] : null;
-  }
-
-  function projectIdFromHref(href) {
-    const m = String(href || "").match(PROJECT_RE);
-    return m ? m[1] || m[2] || m[3] : null;
-  }
-
-  function currentId() {
-    return idFromHref(location.pathname);
   }
 
   function sidebarRoot() {
@@ -157,10 +252,6 @@
       );
     }
     return document.querySelector("[class*='sidebar']");
-  }
-
-  function textOf(el) {
-    return (el?.textContent || "").replace(/\s+/g, " ").trim();
   }
 
   function projectSection() {
@@ -251,7 +342,6 @@
           btn.closest("a[href], li, [class*='group/']") ||
           btn.parentElement?.parentElement;
         if (!row || row === scopes[0]) continue;
-        // The section header itself answers `[class*='group/']`; it is not a row.
         if (row.closest("[class*='sidebar-expando-section-header']")) continue;
         const t = textOf(row);
         if (!t || PROJECT_SECTION_RE.test(t) || SKIP_PROJECT_ROW_RE.test(t)) continue;
@@ -344,7 +434,8 @@
     btn.className = "cgbd-btn cgbd-row-del";
     btn.dataset.cgbdKind = kind;
     btn.dataset.cgbdId = id;
-    btn.setAttribute("aria-label", zh() ? "删除" : "Delete");
+    const tip = zh() ? "删除" : "Delete";
+    setTip(btn, tip);
     btn.innerHTML = ICON.trash;
     return btn;
   }
@@ -358,9 +449,6 @@
     const anchor = findRowActionAnchor(owner);
     const all = [...owner.querySelectorAll(".cgbd-row-del")];
     const keep = all.find((b) => b.dataset.cgbdId === id);
-    // A row must never carry two trash buttons. Only the button whose id matched
-    // was removed before, so a leftover from another build or an earlier id
-    // stayed on the row forever.
     for (const b of all) {
       if (b !== keep) b.remove();
     }
@@ -380,9 +468,6 @@
       return;
     }
 
-    // No native action button to sit next to: keep the icon inside the row flow
-    // instead of floating it against the whole sidebar, and skip the row when
-    // there is nowhere sane to put it.
     const host = inlineHost(owner);
     if (!host) {
       btn.remove();
@@ -461,7 +546,7 @@
       point.after.insertAdjacentElement("afterend", tools);
       matchSize(point.after);
     } else if (point.append) {
-      point.append.appendChild(tools);
+      point.appendChild(tools);
     } else if (point.overlay) {
       const host = point.overlay;
       if (getComputedStyle(host).position === "static") host.style.position = "relative";
@@ -471,21 +556,22 @@
     labelize();
   }
 
-  function checkboxMarkup() {
+  function checkboxMarkup(title) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cgbd-check cgbd-toggle";
     btn.setAttribute("role", "checkbox");
     btn.setAttribute("aria-checked", "false");
+    if (title) {
+      btn.setAttribute("aria-label", zh() ? `选择 ${title}` : `Select ${title}`);
+    }
     btn.innerHTML = TOGGLE;
     return btn;
   }
 
-  // Undo everything we wrote onto one of ChatGPT's own elements. `cgbdPos` was
-  // saved but never used to restore, so leaving select mode left
-  // `position: relative` on every row for the rest of the page's life.
   function restoreRow(owner) {
     owner.querySelector(":scope > .cgbd-check")?.remove();
+    delete owner.dataset.cgbdSelected;
     if (owner.dataset.cgbdPad != null) {
       owner.style.paddingLeft = owner.dataset.cgbdPad;
       delete owner.dataset.cgbdPad;
@@ -497,6 +583,9 @@
     if (owner.style.getPropertyValue("--cgbd-row-reserve")) {
       owner.style.removeProperty("--cgbd-row-reserve");
     }
+    if ((owner.getAttribute("style") || "").trim() === "") {
+      owner.removeAttribute("style");
+    }
   }
 
   function ensureRow(link) {
@@ -506,14 +595,11 @@
     owner.dataset.cgbdId = id;
     owner.dataset.cgbdKind = "chat";
     if (gone(id)) {
-      // The checkbox is not the row's own markup, and the row is about to be
-      // hidden, so sweep() can no longer judge it. Drop it here, or one checkbox
-      // per optimistically deleted row outlives select mode.
       restoreRow(owner);
       hideRow(id);
       return;
     }
-    if (!state.selecting) {
+    if (!isSelecting()) {
       restoreRow(owner);
     } else {
       if (getComputedStyle(owner).position === "static") {
@@ -526,7 +612,7 @@
         owner.style.paddingLeft = Math.max(cur, 28) + "px";
       }
       if (!owner.querySelector(":scope > .cgbd-check")) {
-        owner.appendChild(checkboxMarkup());
+        owner.appendChild(checkboxMarkup(textOf(link)));
       }
     }
     placeRowDelete(owner, "chat", id);
@@ -546,16 +632,13 @@
     reserveProjectActions(owner);
   }
 
-  // ChatGPT reserves room on a project row for the two actions it renders
-  // itself. Measure that action group with our button in it and hand the width
-  // to CSS, so the third icon never lands on top of the project name.
   function reserveProjectActions(owner) {
     const btn = owner.querySelector(".cgbd-row-del");
     const group = btn?.parentElement;
     if (!btn || !group || group === owner) return;
     const w = Math.round(group.getBoundingClientRect().width);
     if (w < 16 || w > 400) return;
-    owner.style.setProperty("--cgbd-row-reserve", w + 24 + "px"); // + end-4 + slack
+    owner.style.setProperty("--cgbd-row-reserve", w + 24 + "px");
   }
 
   function setChecked(el, on) {
@@ -563,22 +646,48 @@
   }
 
   function paint(links) {
-    tools.classList.toggle("is-on", state.selecting);
-    tools.classList.toggle("is-busy", state.deleting);
+    const selecting = isSelecting();
+    const deleting = isDeleting();
     const all = links || conversationLinks();
     const ids = visibleIds(all);
-    const n = ids.filter((id) => state.selected.has(id)).length;
-    delBtn.disabled = state.deleting || n === 0;
+    const n = ids.filter((id) => model.selected.has(id)).length;
+
+    if (n === 0 && isArmed()) disarm();
+    const armed = isArmed() && n >= ARM_THRESHOLD;
+
+    tools.classList.toggle("is-on", selecting);
+    tools.classList.toggle("is-busy", deleting);
+    delBtn.disabled = deleting || n === 0;
+    delBtn.classList.toggle("has-count", selecting && n > 0 && !armed);
+    delBtn.classList.toggle("is-armed", selecting && armed);
+
+    if (countEl) {
+      if (armed) {
+        countEl.textContent = zh() ? `确认 ${n}?` : `Delete ${n}?`;
+      } else if (n > 0) {
+        countEl.textContent = String(n);
+      } else {
+        countEl.textContent = "";
+      }
+    }
+
     const allOn = ids.length > 0 && n === ids.length;
     const mixed = n > 0 && !allOn;
     allBtn.setAttribute("aria-checked", mixed ? "mixed" : allOn ? "true" : "false");
+    labelize(n);
+
     for (const link of all) {
       const id = idFromHref(link.href);
       const owner = rowOwner(link);
+      const on = selecting && model.selected.has(id);
+      if (on) owner.dataset.cgbdSelected = "true";
+      else delete owner.dataset.cgbdSelected;
       const box = owner.querySelector(":scope > .cgbd-check");
-      if (box) setChecked(box, state.selected.has(id));
+      if (box) setChecked(box, on);
     }
   }
+
+  /* --- Repair loop & bounded error isolation ------------------------------- */
 
   let syncing = false;
   let pending = false;
@@ -594,7 +703,6 @@
     console.warn("[cgbd]", what, err);
   }
 
-  // One broken row must never abort the pass or block the rows after it.
   function safe(what, fn) {
     try {
       fn();
@@ -630,16 +738,13 @@
     return ids;
   }
 
-  // Drop anything an older build, a renamed project or a re-render left behind,
-  // instead of stacking a second icon on the same row. Rows that are not
-  // rendered right now are left alone: they cannot be judged, and they get
-  // swept on a later pass.
   function sweep(ids) {
     for (const el of document.querySelectorAll(".cgbd-tools")) {
       if (el !== tools) el.remove();
     }
 
-    for (const btn of document.querySelectorAll(".cgbd-btn")) {
+    const selecting = isSelecting();
+    for (const btn of document.querySelectorAll(".cgbd-btn, .cgbd-check")) {
       if (tools.contains(btn)) continue;
       const isRowDel = btn.classList.contains("cgbd-row-del");
       const isCheck = btn.classList.contains("cgbd-check");
@@ -649,7 +754,7 @@
       }
       const owner = btn.closest("[data-cgbd-id]");
       const id = isRowDel ? btn.dataset.cgbdId : owner?.dataset.cgbdId;
-      if (isCheck && !state.selecting) {
+      if (isCheck && !selecting) {
         if (laidOut(btn)) btn.remove();
         continue;
       }
@@ -658,8 +763,8 @@
       btn.remove();
     }
 
-    if (!state.selecting) {
-      for (const el of document.querySelectorAll("[data-cgbd-pad], [data-cgbd-pos]")) {
+    if (!selecting) {
+      for (const el of document.querySelectorAll("[data-cgbd-pad], [data-cgbd-pos], [data-cgbd-selected]")) {
         if (laidOut(el)) restoreRow(el);
       }
     }
@@ -694,66 +799,81 @@
     }
   }
 
+  /* --- Transitions & user actions ------------------------------------------ */
+
   function toggle(id, shift) {
+    disarm();
     const ids = visibleIds();
-    if (shift && state.lastId && ids.includes(state.lastId) && ids.includes(id)) {
-      const a = ids.indexOf(state.lastId);
+    if (shift && model.lastId && ids.includes(model.lastId) && ids.includes(id)) {
+      const a = ids.indexOf(model.lastId);
       const b = ids.indexOf(id);
       const lo = Math.min(a, b);
       const hi = Math.max(a, b);
-      const on = !state.selected.has(id);
+      const on = !model.selected.has(id);
       for (let i = lo; i <= hi; i++) {
-        if (on) state.selected.add(ids[i]);
-        else state.selected.delete(ids[i]);
+        if (on) model.selected.add(ids[i]);
+        else model.selected.delete(ids[i]);
       }
-    } else if (state.selected.has(id)) {
-      state.selected.delete(id);
+    } else if (model.selected.has(id)) {
+      model.selected.delete(id);
     } else {
-      state.selected.add(id);
+      model.selected.add(id);
     }
-    state.lastId = id;
+    model.lastId = id;
+    paint();
+  }
+
+  function toggleSelectAll() {
+    disarm();
+    const ids = visibleIds();
+    const allOn = ids.length > 0 && ids.every((id) => model.selected.has(id));
+    if (allOn) ids.forEach((id) => model.selected.delete(id));
+    else ids.forEach((id) => model.selected.add(id));
+    model.lastId = ids[ids.length - 1] || null;
     paint();
   }
 
   function exitSelect() {
-    state.selecting = false;
-    state.selected.clear();
-    state.lastId = null;
+    clearArmTimer();
+    model.phase = PHASE.IDLE;
+    model.selected.clear();
+    model.lastId = null;
     sync();
   }
 
   function enterSelect() {
-    state.selecting = true;
-    labelize();
+    clearArmTimer();
+    model.phase = PHASE.SELECTING;
+    labelize(0);
     sync();
   }
 
+  function requestBatchDelete() {
+    if (isDeleting()) return;
+    const ids = visibleIds().filter((id) => model.selected.has(id));
+    if (!ids.length) return;
+    if (ids.length >= ARM_THRESHOLD && !isArmed()) {
+      arm();
+      paint();
+      return;
+    }
+    clearArmTimer();
+    void executeBatchDelete(ids);
+  }
+
+  /* --- Session API boundary ------------------------------------------------ */
+
   async function getToken(force) {
-    if (!force && state.token && Date.now() - state.tokenAt < 5 * 60 * 1000) {
-      return state.token;
+    if (!force && model.token && Date.now() - model.tokenAt < 5 * 60 * 1000) {
+      return model.token;
     }
     const res = await fetch("/api/auth/session", { credentials: "include" });
     if (!res.ok) throw new Error("session");
     const data = await res.json();
     if (!data?.accessToken) throw new Error("token");
-    state.token = data.accessToken;
-    state.tokenAt = Date.now();
-    return state.token;
-  }
-
-  function accountId(token) {
-    try {
-      let b64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-      while (b64.length % 4) b64 += "=";
-      const payload = JSON.parse(atob(b64));
-      return (
-        payload["https://api.openai.com/auth"]?.chatgpt_account_id ||
-        payload.chatgpt_account_id ||
-        ""
-      );
-    } catch {
-      return "";
-    }
+    model.token = data.accessToken;
+    model.tokenAt = Date.now();
+    return model.token;
   }
 
   function apiHeaders(token) {
@@ -762,21 +882,22 @@
       "Content-Type": "application/json",
       Authorization: "Bearer " + token,
     };
-    const acc = accountId(token);
+    const acc = decodeAccountId(token);
     if (acc) headers["ChatGPT-Account-Id"] = acc;
     const lang = document.documentElement.lang;
     if (lang) headers["OAI-Language"] = lang;
     return headers;
   }
 
-  async function chatgptFetch(url, { method, body } = {}) {
+  async function chatgptRequest(url, { method, body } = {}) {
     let token = null;
     try {
       token = await getToken();
     } catch {
       token = null;
     }
-    for (let attempt = 0; attempt < 4; attempt++) {
+    let saw429 = false;
+    for (let attempt = 0; attempt < 3; attempt++) {
       const headers = {
         Accept: "application/json",
         "Content-Type": "application/json",
@@ -788,7 +909,7 @@
         headers,
         body: body ? JSON.stringify(body) : undefined,
       });
-      if (res.ok) return true;
+      if (res.ok) return { ok: true, rateLimited: false };
       if (res.status === 401 && attempt === 0) {
         try {
           token = await getToken(true);
@@ -797,21 +918,40 @@
         }
         continue;
       }
-      if (res.status === 429 || res.status >= 500) {
+      if (res.status === 429) {
+        saw429 = true;
+        if (attempt >= 1) break;
+        const retryHeader = Number(res.headers?.get?.("retry-after"));
+        const waitMs = Number.isFinite(retryHeader) && retryHeader > 0
+          ? Math.min(retryHeader * 1000, 5000)
+          : 600;
+        await sleep(waitMs);
+        continue;
+      }
+      if (res.status >= 500) {
         await sleep(400 * 2 ** attempt);
         continue;
       }
-      if (res.status === 404 || res.status === 405) return false;
-      return false;
+      return { ok: false, rateLimited: false };
     }
-    return false;
+    return { ok: false, rateLimited: saw429 };
   }
 
-  async function deleteOne(id) {
-    return chatgptFetch("/backend-api/conversation/" + encodeURIComponent(id), {
+  async function chatgptFetch(url, opts) {
+    const r = await chatgptRequest(url, opts);
+    return r.ok;
+  }
+
+  async function deleteOneWithStatus(id) {
+    return chatgptRequest("/backend-api/conversation/" + encodeURIComponent(id), {
       method: "PATCH",
       body: { is_visible: false },
     });
+  }
+
+  async function deleteOne(id) {
+    const r = await deleteOneWithStatus(id);
+    return r.ok;
   }
 
   async function clickNativeDelete(owner) {
@@ -822,7 +962,7 @@
     const deadline = Date.now() + 2000;
     while (Date.now() < deadline) {
       const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) => {
-        const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+        const t = textOf(el);
         return /删除项目|Delete project|删除对话|Delete chat|^删除$|^Delete$|^刪除$/i.test(t);
       });
       if (item) {
@@ -835,9 +975,7 @@
             ) ||
             [...document.querySelectorAll("button")].find((b) => {
               if (b.closest('[role="menuitem"]')) return false;
-              return /^(删除项目|Delete project|删除|刪除|Delete)$/i.test(
-                (b.textContent || "").trim()
-              );
+              return /^(删除项目|Delete project|删除|刪除|Delete)$/i.test(textOf(b));
             });
           if (confirm) {
             confirm.click();
@@ -870,15 +1008,14 @@
 
   async function deleteRow(kind, id) {
     if (!id || gone(id)) return;
+    disarm();
     const btn = document.querySelector(`.cgbd-row-del[data-cgbd-id="${CSS.escape(id)}"]`);
     const owner =
       btn?.closest("[data-cgbd-id]") ||
       document.querySelector(`[data-cgbd-id="${CSS.escape(id)}"]`);
-    // A project may still need ChatGPT's own ••• menu, which has to stay
-    // clickable, so only a chat leaves the sidebar before the request answers.
     const optimistic = kind === "chat";
     if (optimistic) {
-      state.pending.add(id);
+      model.pending.add(id);
       hideRow(id);
       paint();
     } else if (btn) {
@@ -890,7 +1027,7 @@
     } finally {
       if (!optimistic) btn?.classList.remove("is-busy");
     }
-    state.pending.delete(id);
+    model.pending.delete(id);
     if (!ok) {
       warn("delete " + kind + " " + id, new Error("request failed"));
       if (optimistic) {
@@ -899,8 +1036,8 @@
       }
       return;
     }
-    state.deleted.add(id);
-    state.selected.delete(id);
+    model.deleted.add(id);
+    model.selected.delete(id);
     hideRow(id);
     const path = location.pathname;
     if (kind === "chat" && currentId() === id) location.assign("/");
@@ -919,43 +1056,54 @@
     await Promise.all(workers);
   }
 
-  async function deleteSelected() {
-    if (state.deleting) return;
-    const ids = visibleIds().filter((id) => state.selected.has(id));
-    if (!ids.length) return;
-    state.deleting = true;
+  async function executeBatchDelete(ids) {
+    if (isDeleting() || !ids.length) return;
     const opened = currentId();
-    // Leave the sidebar and select mode first, ask second. The rows used to sit
-    // untouched for the whole pool, one round trip after another, before any of
-    // them disappeared.
     for (const id of ids) {
-      state.pending.add(id);
+      model.pending.add(id);
       hideRow(id);
     }
-    exitSelect();
+    model.selected.clear();
+    model.lastId = null;
+    model.phase = PHASE.DELETING;
+    sync();
+
     const failed = [];
+    let rateLimited = false;
+    let dispatched = 0;
     try {
       await mapPool(ids, 5, async (id) => {
+        const order = dispatched++;
+        if (order >= 5) await sleep(200);
+        if (rateLimited) {
+          failed.push(id);
+          return;
+        }
         try {
-          if (await deleteOne(id)) state.deleted.add(id);
-          else failed.push(id);
+          const res = await deleteOneWithStatus(id);
+          if (res.ok) model.deleted.add(id);
+          else {
+            if (res.rateLimited) rateLimited = true;
+            failed.push(id);
+          }
         } catch {
           failed.push(id);
         }
       });
     } finally {
-      state.deleting = false;
+      model.phase = PHASE.IDLE;
     }
-    for (const id of ids) state.pending.delete(id);
+    for (const id of ids) model.pending.delete(id);
     for (const id of failed) showRow(id);
     if (failed.length) warn("delete batch", new Error(failed.length + " of " + ids.length + " failed"));
-    // Navigating before the pool drains would abort the requests still in flight.
-    if (opened && state.deleted.has(opened)) {
+    if (opened && model.deleted.has(opened)) {
       location.assign("/");
       return;
     }
     sync();
   }
+
+  /* --- Event wiring -------------------------------------------------------- */
 
   function stop(e) {
     e.preventDefault();
@@ -975,49 +1123,67 @@
 
   delBtn.addEventListener("click", (e) => {
     stop(e);
-    deleteSelected();
+    requestBatchDelete();
   });
 
   allBtn.addEventListener("click", (e) => {
     stop(e);
-    const ids = visibleIds();
-    const allOn = ids.length > 0 && ids.every((id) => state.selected.has(id));
-    if (allOn) ids.forEach((id) => state.selected.delete(id));
-    else ids.forEach((id) => state.selected.add(id));
-    state.lastId = ids[ids.length - 1] || null;
-    paint();
+    toggleSelectAll();
   });
 
   document.addEventListener(
     "click",
     (e) => {
+      if (!(e.target instanceof Element)) return;
       const rowDel = e.target.closest(".cgbd-row-del");
       if (rowDel) {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
+        stop(e);
         deleteRow(rowDel.dataset.cgbdKind, rowDel.dataset.cgbdId);
         return;
       }
-      if (!state.selecting || state.deleting) return;
+      if (!isSelecting() || isDeleting()) return;
       if (e.target.closest(".cgbd-tools")) return;
-      const owner = e.target.closest("[data-cgbd-id]");
-      if (!owner) return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
+      const owner = e.target.closest('[data-cgbd-kind="chat"][data-cgbd-id]');
+      if (!owner) {
+        if (isArmed()) {
+          disarm();
+          paint();
+        }
+        return;
+      }
+      stop(e);
       toggle(owner.dataset.cgbdId, e.shiftKey);
     },
     true
   );
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && state.selecting && !state.deleting) exitSelect();
+    if (!isSelecting() || isDeleting()) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (isArmed()) {
+        disarm();
+        paint();
+      } else {
+        exitSelect();
+      }
+      return;
+    }
+    if (editableTarget(e.target)) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      toggleSelectAll();
+      return;
+    }
+    if (e.key === "Delete" || e.key === "Backspace" || (e.key === "Enter" && isArmed())) {
+      const hasSel = visibleIds().some((id) => model.selected.has(id));
+      if (!hasSel) return;
+      e.preventDefault();
+      requestBatchDelete();
+    }
   });
 
   const obs = new MutationObserver(() => {
-    // Never drop a batch. The old mutex version returned early for every change
-    // that arrived while a pass was running, and nothing ever retried it.
     if (syncing) {
       pending = true;
       return;
@@ -1027,8 +1193,6 @@
   obs.observe(document.documentElement, { childList: true, subtree: true });
 
   sync();
-  // Unconditional repair tick. The old version only re-synced when the toolbar
-  // itself was gone, so rows ChatGPT re-rendered stayed bare indefinitely.
   setInterval(() => {
     if (document.hidden) return;
     sync();

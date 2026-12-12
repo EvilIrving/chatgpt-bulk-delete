@@ -2,3 +2,6 @@
 *.zip
 .idea/
 .vscode/
+build/
+releases/
+node_modules/

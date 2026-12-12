@@ -61,6 +61,7 @@ const SCENARIOS = [
   { mode: "syncwipe", why: "a list rebuild mid-injection is repaired" },
   { mode: "noanchor", why: "no native anchor: stay in the row, never float" },
   { mode: "collapsed", why: "a collapsed section is not mistaken for stale markup" },
+  { mode: "armguard", why: "batch delete shows count, arms on first click, Esc disarms" },
   { mode: "optimistic", why: "rows leave the sidebar before the API answers" },
   { mode: "optimisticfail", why: "a rejected delete puts the row back" },
   { mode: "projhover", why: "the third project icon clears the project name" },
@@ -115,6 +116,14 @@ function checkReport(mode, report) {
   }
   if (mode === "noanchor") {
     check(mode, "no floating fallback without an anchor", counts.absTrash, 0);
+  }
+  if (mode === "armguard") {
+    const g = report.armGuard || {};
+    check(mode, "selected count badge reflects shift-range (3)", g.countBeforeArm, "3");
+    check(mode, "first delete click arms without firing API", g.armedAfterFirstClick, true);
+    check(mode, "zero API requests while armed", g.requestsWhileArmed, 0);
+    check(mode, "Escape disarms back to selecting", g.armedAfterEsc, false);
+    check(mode, "Escape from armed keeps selection mode open", g.stillSelectingAfterEsc, true);
   }
   if (mode === "optimistic" || mode === "optimisticfail") {
     const [early, settled] = report.optimistic || [];
